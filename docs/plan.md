@@ -12,7 +12,7 @@ Panduan instalasi, worker, konfigurasi R2, serta uji pemulihan tersedia di [READ
 - [x] Tambahkan backup manual ke R2 dan pemulihan melalui CLI.
 - [x] Tambahkan backup harian setelah alur pemulihan teruji.
 
-MVP memakai Ed25519 dengan format OpenSSH. Impor key lama, berbagi antar akun, dan pengelolaan akses server berada di luar cakupan awal. Menghapus key lokal tidak mencabut public key yang sudah terpasang di server.
+Format OpenSSH mendukung Ed25519 (default), ECDSA P-384, dan RSA 4096. Impor key lama, berbagi antar akun, dan pengelolaan akses server berada di luar cakupan awal. Menghapus key lokal tidak mencabut public key yang sudah terpasang di server.
 
 ## 1. Identitas dan penyimpanan
 
@@ -27,11 +27,13 @@ Tambahkan migrasi baru ke `database/migrations/migrations.go`.
 
 Buat pasangan di backend memakai generator acak kriptografis. Enkripsi private key sebelum menulis ke SQLite menggunakan AES-256-GCM dengan nonce unik yang disimpan bersama ciphertext. Ikat ciphertext ke pemilik dan fingerprint melalui authenticated data. Simpan kunci enkripsi berversi di luar database dan repositori. Jika kunci enkripsi tidak tersedia, batalkan operasi tanpa menyimpan plaintext.
 
+Menu profil mendukung perubahan nama, email login, dan password setelah konfirmasi password saat ini. Saat email login pertama kali berubah, simpan alamat asal di `users.archive_email` sebagai identitas tetap arsip. Alamat tersebut tidak dapat dipakai akun lain. Untuk instalasi baru, buat akun dengan alamat identitas arsip sebelum memulihkan key.
+
 ## 2. Alur pengguna
 
-1. Halaman daftar menampilkan nama, fingerprint SHA-256, tanggal pembuatan, dan status backup terakhir. Form pembuatan hanya meminta nama. Pangkas spasi dan tolak nama kosong, lebih dari 100 karakter, atau duplikat.
+1. Halaman daftar menampilkan nama, fingerprint SHA-256, tanggal pembuatan, dan status backup terakhir. Hanya nama yang wajib. Algoritma dan komentar publik satu baris bersifat opsional. Pangkas spasi dan tolak nama kosong, lebih dari 100 karakter, atau duplikat.
 2. Setelah berhasil, buka detail dengan tombol salin public key dan unduh private key. Hitung fingerprint dari public key. Mengubah nama harus mempertahankan pasangan dan fingerprint.
-3. Untuk unduhan, minta konfirmasi password, batasi frekuensi, lalu kirim file langsung melalui POST dengan `Cache-Control: no-store`. Gunakan nama file aman. Ingatkan pengguna agar menjaga file dan mengatur izin lokal `0600`.
+3. Untuk unduhan, tawarkan passphrase file opsional tanpa menyimpannya, minta konfirmasi password akun, batasi frekuensi, lalu kirim file langsung melalui POST dengan `Cache-Control: no-store`. Gunakan nama file aman. Ingatkan pengguna agar menjaga file dan mengatur izin lokal `0600`.
 4. Sebelum menghapus, jelaskan bahwa backup lama masih dapat berisi key tersebut sampai masa retensi berakhir. Minta konfirmasi nama.
 
 Kirim hanya field yang diperlukan ke Inertia. Jangan masukkan private key, ciphertext, password, atau kredensial R2 ke props, log, flash, payload job, maupun pesan error.

@@ -1,10 +1,14 @@
 package services
 
 import (
+	"crypto"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -12,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"golang.org/x/crypto/ssh"
 
@@ -73,33 +78,90 @@ func (k Keyring) Open(version, encoded, label string) ([]byte, error) {
 }
 
 func (k Keyring) Generate(owner int64, name string) (models.SSHKey, error) {
-	_, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return models.SSHKey{}, err
-	}
-	block, err := ssh.MarshalPrivateKey(private, "")
-	if err != nil {
-		return models.SSHKey{}, err
-	}
-	return k.Import(owner, name, pem.EncodeToMemory(block))
+	return k.GenerateKey(owner, name, "ed25519", "")
 }
 
-func (k Keyring) Import(owner int64, name string, private []byte) (models.SSHKey, error) {
-	raw, err := ssh.ParseRawPrivateKey(private)
-	if err != nil {
+func ValidComment(comment string) bool {
+	return len([]rune(comment)) <= 255 && strings.IndexFunc(comment, unicode.IsControl) < 0
+}
+
+func (k Keyring) GenerateKey(owner int64, name, algorithm, comment string) (models.SSHKey, error) {
+	if !k.Ready() || !ValidComment(comment) {
 		return models.SSHKey{}, ErrLocked
 	}
-	ed, ok := raw.(*ed25519.PrivateKey)
-	if !ok || len(*ed) != ed25519.PrivateKeySize || subtle.ConstantTimeCompare(*ed, ed25519.NewKeyFromSeed(ed.Seed())) != 1 {
-		return models.SSHKey{}, ErrLocked
+	var private crypto.Signer
+	var err error
+	switch algorithm {
+	case "", "ed25519":
+		_, private, err = ed25519.GenerateKey(rand.Reader)
+	case "ecdsa-p384":
+		private, err = ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	case "rsa4096":
+		private, err = rsa.GenerateKey(rand.Reader, 4096)
+	default:
+		return models.SSHKey{}, errors.New("unsupported SSH algorithm")
 	}
-	pub, err := ssh.NewPublicKey(ed.Public())
 	if err != nil {
 		return models.SSHKey{}, err
 	}
-	key := models.SSHKey{UserID: owner, Name: name, PublicKey: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))), Fingerprint: ssh.FingerprintSHA256(pub)}
+	block, err := ssh.MarshalPrivateKey(private, comment)
+	if err != nil {
+		return models.SSHKey{}, err
+	}
+	return k.Import(owner, name, pem.EncodeToMemory(block), comment)
+}
+
+func (k Keyring) Import(owner int64, name string, private []byte, comment string) (models.SSHKey, error) {
+	raw, err := ssh.ParseRawPrivateKey(private)
+	if err != nil || !ValidComment(comment) {
+		return models.SSHKey{}, ErrLocked
+	}
+	switch key := raw.(type) {
+	case *ed25519.PrivateKey:
+		if len(*key) != ed25519.PrivateKeySize || subtle.ConstantTimeCompare(*key, ed25519.NewKeyFromSeed(key.Seed())) != 1 {
+			return models.SSHKey{}, ErrLocked
+		}
+	case *rsa.PrivateKey:
+		if key.N.BitLen() != 4096 || key.Validate() != nil {
+			return models.SSHKey{}, ErrLocked
+		}
+	case *ecdsa.PrivateKey:
+		if key.Curve != elliptic.P384() {
+			return models.SSHKey{}, ErrLocked
+		}
+	default:
+		return models.SSHKey{}, ErrLocked
+	}
+	pub, err := ssh.NewPublicKey(raw.(crypto.Signer).Public())
+	if err != nil {
+		return models.SSHKey{}, err
+	}
+	key := models.SSHKey{
+		UserID: owner, Name: name,
+		PublicKey:   strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))),
+		Fingerprint: ssh.FingerprintSHA256(pub),
+	}
+	if comment != "" {
+		key.PublicKey += " " + comment
+	}
 	key.KeyVersion, key.PrivateKeyCiphertext, err = k.Seal(private, keyLabel(key))
 	return key, err
+}
+
+func (k Keyring) Export(key models.SSHKey, passphrase string) ([]byte, error) {
+	data, err := k.Download(key)
+	if err != nil || passphrase == "" {
+		return data, err
+	}
+	private, err := ssh.ParseRawPrivateKey(data)
+	if err != nil {
+		return nil, ErrLocked
+	}
+	block, err := ssh.MarshalPrivateKeyWithPassphrase(private, models.KeyComment(key.PublicKey), []byte(passphrase))
+	if err != nil {
+		return nil, ErrLocked
+	}
+	return pem.EncodeToMemory(block), nil
 }
 
 func keyLabel(key models.SSHKey) string {

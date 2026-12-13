@@ -41,7 +41,7 @@ func TestLiveR2Recovery(t *testing.T) {
 	source := newClient()
 	ctx := source.Context()
 	owner := source.Create(factories.User, func(u *models.User) { u.Email = "recovery@example.org" })
-	key, err := services.From(ctx).Vault.Generate(owner.ID, "disposable")
+	key, err := services.From(ctx).Vault.GenerateKey(owner.ID, "disposable", "ecdsa-p384", "recovery@example.org")
 	must(t, err)
 	must(t, model.Create(ctx, &key))
 	uploadErr := jobs.StartBackup(ctx, owner.ID)

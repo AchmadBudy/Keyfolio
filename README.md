@@ -1,6 +1,6 @@
 # Keyfolio
 
-Kelola SSH key Ed25519 per akun dengan Laravel for Go, Inertia, React, dan SQLite. Isi nama untuk membuat pasangan baru, salin public key ke server, lalu konfirmasi password untuk mengunduh private key OpenSSH.
+Kelola SSH key Ed25519, ECDSA P-384, dan RSA 4096 per akun dengan Laravel for Go, Inertia, React, dan SQLite. Isi nama untuk membuat pasangan baru, salin public key ke server, lalu konfirmasi password untuk mengunduh private key OpenSSH.
 
 ## Menjalankan aplikasi
 
@@ -27,7 +27,13 @@ go run . serve
 
 Buka alamat yang ditampilkan server. Akun dibuat lewat CLI dengan email dan password 12–72 byte. Tidak ada akun bawaan atau registrasi publik. Untuk pengembangan dengan hot reload, gunakan `npm run dev` sebagai pengganti server biasa. Perintah ini juga menjalankan queue worker.
 
-Simpan `storage/database.sqlite` pada volume persisten privat. Gunakan HTTPS, `APP_DEBUG=false`, dan izin file terbatas di produksi. File private key hasil unduhan tidak memakai passphrase. Simpan di lokasi privat dan jalankan `chmod 600 <nama-file>`. Hapus public key dari server secara terpisah jika ingin mencabut akses.
+Simpan `storage/database.sqlite` pada volume persisten privat. Gunakan HTTPS, `APP_DEBUG=false`, dan izin file terbatas di produksi. Simpan di lokasi privat dan jalankan `chmod 600 <nama-file>`. Hapus public key dari server secara terpisah jika ingin mencabut akses.
+
+## SSH key dan profil
+
+- **New key** hanya mewajibkan nama. Pilihan default Ed25519. Pilih ECDSA P-384 atau RSA 4096 bila diperlukan oleh server tujuan. Kolom **Public comment** dapat memuat email atau label satu baris. Komentar terlihat oleh penerima public key dan tidak mengubah fingerprint.
+- **Download private key** selalu meminta password akun. Opsi passphrase file aktif secara default dan bisa dimatikan per unduhan. Server menggunakan passphrase hanya untuk mengenkripsi file OpenSSH yang diminta. Passphrase tidak disimpan dan tidak diperlukan untuk memulihkan vault. File lama tidak berubah ketika mengunduh ulang. Data di SQLite tetap terenkripsi AES-256-GCM.
+- **Edit profile** mengubah nama, email login, dan password akun. Email awal tetap dicadangkan untuk identitas arsip agar backup yang dibuat sebelum perubahan tetap dapat dibuka. Catat **Backup identity** bersama informasi pemulihan. Mengubah email tidak mengubah komentar pada key.
 
 ## Backup ke Cloudflare R2
 
@@ -56,8 +62,8 @@ Klik **Back up now** lalu tunggu status **Verified backup**. Backup harian berja
 ## Restore
 
 1. Siapkan SQLite baru, konfigurasi R2, kunci pemulihan yang sesuai, dan kunci lokal aktif. Jalankan migrasi.
-2. Verifikasi identitas pemilik. Jika akun hilang, buat ulang melalui `go run . vault:user` dengan email yang sama. Arsip hanya mencakup SSH key, tanpa akun atau password.
-3. Jalankan `go run . vault:restore`. Masukkan email lalu pilih jalur objek dari daftar tanpa tanda kutip. Periksa waktu arsip dan jumlah key sebelum mengonfirmasi. Fingerprint identik dilewati. Bila nama bertabrakan, ubah nama lokal terlebih dahulu.
+2. Verifikasi identitas pemilik. Jika akun hilang, buat ulang melalui `go run . vault:user` dengan alamat **Backup identity** dari profil. Setelah restore, ganti email login kembali bila perlu. Arsip hanya mencakup SSH key, tanpa akun atau password.
+3. Jalankan `go run . vault:restore`. Masukkan email login saat ini lalu pilih jalur objek dari daftar tanpa tanda kutip. Periksa waktu arsip dan jumlah key sebelum mengonfirmasi. Fingerprint identik dilewati. Bila nama bertabrakan, ubah nama lokal terlebih dahulu.
 4. Cocokkan fingerprint di aplikasi. Periksa apakah ada key yang sudah dicabut atau dihapus sejak backup dibuat.
 
 ## Pengujian

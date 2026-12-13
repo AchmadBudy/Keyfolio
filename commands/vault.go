@@ -34,6 +34,13 @@ func (*CreateUser) Run(ctx context.Context, c *console.Console) error {
 	if err != nil || address.Address != email {
 		return errors.New("invalid email")
 	}
+	reserved, err := models.ArchiveEmailTaken(ctx, email, 0)
+	if err != nil {
+		return err
+	}
+	if reserved {
+		return errors.New("email reserved for an existing vault")
+	}
 	password, err := c.Secret(ctx, "Password (12–72 bytes)", console.Required())
 	if err != nil {
 		return err

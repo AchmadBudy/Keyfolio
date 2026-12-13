@@ -46,7 +46,7 @@ func Upload(ctx context.Context, b models.Backup) error {
 		return err
 	}
 	s := services.From(ctx)
-	snapshot := archive{Version: 1, Owner: user.Email, Created: date.Now(ctx)}
+	snapshot := archive{Version: 1, Owner: user.ArchiveOwner(), Created: date.Now(ctx)}
 	for _, key := range keys {
 		private, err := s.Vault.Download(key)
 		if err != nil {
@@ -110,7 +110,7 @@ func Preview(ctx context.Context, path string, user models.User) (RestorePlan, e
 	if err != nil {
 		return plan, err
 	}
-	if a.Owner != user.Email {
+	if a.Owner != user.ArchiveOwner() {
 		return plan, errors.New("archive belongs to another account")
 	}
 	plan.Owner, plan.Created = a.Owner, a.Created
@@ -124,7 +124,7 @@ func Preview(ctx context.Context, path string, user models.User) (RestorePlan, e
 		fingerprints[k.Fingerprint] = true
 	}
 	for _, e := range a.Keys {
-		key, err := services.From(ctx).Vault.Import(user.ID, e.Name, e.Private)
+		key, err := services.From(ctx).Vault.Import(user.ID, e.Name, e.Private, models.KeyComment(e.PublicKey))
 		if err != nil || key.Fingerprint != e.Fingerprint || key.PublicKey != e.PublicKey || strings.TrimSpace(e.Name) == "" || utf8.RuneCountInString(e.Name) > 100 {
 			return RestorePlan{}, services.ErrLocked
 		}

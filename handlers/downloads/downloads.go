@@ -2,6 +2,7 @@ package downloads
 
 import (
 	"fmt"
+	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/validation"
@@ -13,7 +14,10 @@ import (
 )
 
 type Confirmation struct {
-	Password string `json:"password"`
+	Password     string `json:"password"`
+	Protect      bool   `json:"protect"`
+	Passphrase   string `json:"passphrase"`
+	Confirmation string `json:"passphrase_confirmation"`
 }
 
 func (f *Confirmation) Rules() validation.Rules {
@@ -25,12 +29,21 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if _, err = r.Validate[Confirmation](); err != nil {
+	f, err := r.Validate[Confirmation]()
+	if err != nil {
 		return web.Fail(err)
 	}
-	data, err := services.From(r).Vault.Download(key)
+	if f.Protect || f.Passphrase != "" || f.Confirmation != "" {
+		if strings.TrimSpace(f.Passphrase) == "" || len(f.Passphrase) > 1024 || strings.ContainsAny(f.Passphrase, "\x00\r\n") {
+			return web.Invalid("passphrase", "Enter a non-empty single-line passphrase up to 1024 bytes.")
+		}
+		if f.Passphrase != f.Confirmation {
+			return web.Invalid("passphrase_confirmation", "Passphrases must match.")
+		}
+	}
+	data, err := services.From(r).Vault.Export(key, f.Passphrase)
 	if err != nil {
 		return web.Abort(503)
 	}
-	return web.Text(string(data)).WithHeader("Content-Type", "application/octet-stream").WithHeader("Content-Disposition", fmt.Sprintf("attachment; filename=id_ed25519_%d", key.ID)).WithHeader("Cache-Control", "no-store")
+	return web.Text(string(data)).WithHeader("Content-Type", "application/octet-stream").WithHeader("Content-Disposition", fmt.Sprintf("attachment; filename=id_%s_%d", key.Algorithm(), key.ID)).WithHeader("Cache-Control", "no-store")
 }

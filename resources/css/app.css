@@ -119,7 +119,8 @@ small {
     color: var(--green);
     margin-bottom: 12px;
 }
-input {
+input,
+select {
     display: block;
     outline: none;
     width: 100%;
@@ -130,7 +131,8 @@ input {
     font-weight: 400;
     font-size: 16px;
 }
-input:focus {
+input:focus,
+select:focus {
     border-color: var(--green);
     box-shadow: 0 0 0 3px #12675216;
 }
@@ -139,7 +141,8 @@ label {
     margin: 20px 0;
     font-size: 14px;
 }
-label input {
+label input,
+label select {
     margin-top: 7px;
 }
 [role='alert'],
@@ -524,5 +527,96 @@ dialog p {
     }
     .backup form button {
         width: 100%;
+    }
+}
+.profile-link,
+.profile h2,
+.switch-row,
+.comment-help {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+.profile-link {
+    color: var(--green);
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.profile-link:hover {
+    text-decoration: underline;
+}
+.profile {
+    max-width: 620px;
+}
+.profile section {
+    padding: clamp(18px, 4vw, 32px);
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    margin-top: 24px;
+}
+.profile h2 {
+    font-size: 22px;
+    margin-bottom: 12px;
+}
+.profile h2 svg {
+    width: 22px;
+    height: 22px;
+    color: var(--green);
+}
+.profile p {
+    font-size: 14px;
+}
+.recovery,
+.warning {
+    padding: 12px 15px;
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+}
+.recovery {
+    background: #eef5ef;
+}
+.warning {
+    background: #fff5e4;
+    color: #854b1d;
+    font-size: 14px;
+}
+.switch-row {
+    cursor: pointer;
+    margin-bottom: 6px;
+}
+.switch-row input {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: var(--green);
+}
+.comment-help {
+    justify-content: space-between;
+    margin-top: -16px;
+}
+.comment-help button {
+    flex-shrink: 0;
+}
+dialog {
+    max-height: 90dvh;
+    overflow: auto;
+}
+dialog small {
+    font-weight: 400;
+}
+@media (max-width: 420px) {
+    dialog {
+        padding: 20px;
+    }
+    .account {
+        gap: 3px;
+    }
+    .profile-link {
+        gap: 5px;
+    }
+    .account .profile-link svg {
+        display: none;
     }
 }

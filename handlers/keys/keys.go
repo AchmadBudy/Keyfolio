@@ -23,6 +23,16 @@ func (f *Input) Rules() validation.Rules {
 	return validation.For(f, rule.Field(&f.Name, rule.Required, rule.Max(100)))
 }
 
+type NewKey struct {
+	Name      string `json:"name"`
+	Algorithm string `json:"algorithm"`
+	Comment   string `json:"comment"`
+}
+
+func (f *NewKey) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Name, rule.Required, rule.Max(100)), rule.Field(&f.Algorithm, rule.In("ed25519", "ecdsa-p384", "rsa4096")), rule.Field(&f.Comment, rule.Max(255)))
+}
+
 func Owned(r *web.Request) (models.SSHKey, error) {
 	key, err := models.KeysFor(models.CurrentUser(r).ID).Find(r, r.PathValue("key"))
 	if err != nil {
@@ -63,11 +73,14 @@ func page(r *web.Request, selected int64) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	f, err := r.Validate[Input]()
+	f, err := r.Validate[NewKey]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	key, err := services.From(r).Vault.Generate(models.CurrentUser(r).ID, f.Name)
+	if !services.ValidComment(f.Comment) {
+		return web.Invalid("comment", "Use a single line without control characters.")
+	}
+	key, err := services.From(r).Vault.GenerateKey(models.CurrentUser(r).ID, f.Name, f.Algorithm, f.Comment)
 	if err != nil {
 		return web.Invalid("name", "Vault unavailable. Check VAULT_KEYS.")
 	}

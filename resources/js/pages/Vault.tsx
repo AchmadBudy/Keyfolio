@@ -12,6 +12,7 @@ import {
     Plus,
     Search,
     Trash2,
+    UserRound,
     X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -40,6 +41,12 @@ interface Props {
 }
 type Mode = 'new' | 'rename' | 'delete' | 'download';
 const titles = { new: 'New SSH key', rename: 'Rename key', delete: 'Delete key', download: 'Download private key' };
+function algorithm(key: Key) {
+    if (key.publicKey.startsWith('ssh-rsa ')) return 'RSA 4096';
+    if (key.publicKey.startsWith('ecdsa-sha2-nistp384 ')) return 'ECDSA P-384';
+    return 'Ed25519';
+}
+
 function date(value: string) {
     return new Date(value).toLocaleDateString('en-GB', {
         day: 'numeric',
@@ -49,8 +56,13 @@ function date(value: string) {
     });
 }
 
-function KeyDialog({ mode, item, close }: { mode: Mode; item?: Key; close: () => void }) {
+function KeyDialog({ mode, item, close, email }: { mode: Mode; item?: Key; close: () => void; email: string }) {
     const ref = useRef<HTMLDialogElement>(null);
+    const [protect, setProtect] = useState(true);
+    const accountPassword = useRef<HTMLInputElement>(null);
+    const phrase = useRef<HTMLInputElement>(null);
+    const confirmation = useRef<HTMLInputElement>(null);
+    const comment = useRef<HTMLInputElement>(null);
     const [message, setMessage] = useState('');
     const [busy, setBusy] = useState(false);
     useEffect(() => {
@@ -58,7 +70,19 @@ function KeyDialog({ mode, item, close }: { mode: Mode; item?: Key; close: () =>
     }, []);
     const path = '/keys/' + String(item?.id);
     async function download() {
-        const field = ref.current?.querySelector('input');
+        const field = accountPassword.current;
+        if (protect) {
+            if (!phrase.current?.reportValidity() || !confirmation.current?.reportValidity()) return;
+            if (!phrase.current.value.trim() || new TextEncoder().encode(phrase.current.value).length > 1024) {
+                setMessage('Use a non-empty passphrase up to 1024 bytes.');
+                return;
+            }
+            if (phrase.current.value !== confirmation.current.value) {
+                setMessage('Passphrases must match.');
+                return;
+            }
+        }
+        const passphrase = protect ? phrase.current?.value : '';
         if (!field?.reportValidity()) return;
         setBusy(true);
         const password = field.value;
@@ -76,13 +100,18 @@ function KeyDialog({ mode, item, close }: { mode: Mode; item?: Key; close: () =>
                     'Content-Type': 'application/json',
                     'X-XSRF-TOKEN': decodeURIComponent(token),
                 },
-                body: JSON.stringify({ password }),
+                body: JSON.stringify({
+                    password,
+                    protect,
+                    passphrase,
+                    passphrase_confirmation: protect ? confirmation.current?.value : '',
+                }),
                 cache: 'no-store',
             });
             if (!res.ok || !res.headers.get('content-disposition')?.startsWith('attachment')) {
                 setMessage(
                     res.status === 422
-                        ? 'Incorrect password.'
+                        ? 'Check your account password and file passphrase.'
                         : res.status === 429
                           ? 'Too many attempts. Try again in a minute.'
                           : 'Download unavailable. Check your session and retry.',
@@ -91,7 +120,7 @@ function KeyDialog({ mode, item, close }: { mode: Mode; item?: Key; close: () =>
             }
             const link = document.createElement('a');
             link.href = URL.createObjectURL(await res.blob());
-            link.download = 'id_ed25519_' + String(item?.id);
+            link.download = res.headers.get('content-disposition')?.match(/filename=(id_[a-z0-9_-]+)/)?.[1] ?? 'id_ssh';
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 1000);
             close();
@@ -112,8 +141,8 @@ function KeyDialog({ mode, item, close }: { mode: Mode; item?: Key; close: () =>
             {mode === 'download' ? (
                 <>
                     <p>
-                        Confirm your password to download <b>{item?.name}</b>. The file is unencrypted. Keep it private
-                        and set permissions to <code>chmod 600</code>.
+                        Download <b>{item?.name}</b> in OpenSSH format. Keep the file private and set permissions to{' '}
+                        <code>chmod 600</code>.
                     </p>
                     <label>
                         Account password
@@ -121,11 +150,47 @@ function KeyDialog({ mode, item, close }: { mode: Mode; item?: Key; close: () =>
                             type="password"
                             required
                             autoComplete="current-password"
+                            ref={accountPassword}
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter' && !busy) void download();
                             }}
                         />
                     </label>
+                    <label className="switch-row">
+                        <input
+                            type="checkbox"
+                            checked={protect}
+                            disabled={busy}
+                            onChange={(e) => {
+                                setProtect(e.target.checked);
+                                setMessage('');
+                            }}
+                        />
+                        Protect file with a passphrase
+                    </label>
+                    {protect ? (
+                        <>
+                            <small>Use a separate phrase for this file. Keyfolio won’t save it.</small>
+                            <label>
+                                File passphrase
+                                <input ref={phrase} type="password" autoComplete="new-password" required />
+                            </label>
+                            <label>
+                                Confirm passphrase
+                                <input
+                                    ref={confirmation}
+                                    type="password"
+                                    autoComplete="new-password"
+                                    required
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' && !busy) void download();
+                                    }}
+                                />
+                            </label>
+                        </>
+                    ) : (
+                        <p className="warning">Anyone with a copy of this file can use it without a passphrase.</p>
+                    )}
                     {message && <p role="alert">{message}</p>}
                     <button className="primary" disabled={busy} onClick={() => void download()}>
                         Download file <Download />
@@ -147,7 +212,7 @@ function KeyDialog({ mode, item, close }: { mode: Mode; item?: Key; close: () =>
                             ) : (
                                 <p>
                                     {mode === 'new'
-                                        ? 'We’ll generate an Ed25519 key pair. You only need to choose a name.'
+                                        ? 'Only a name is required. Choose file protection when you download the private key.'
                                         : 'The key pair and fingerprint will stay the same.'}
                                 </p>
                             )}
@@ -161,6 +226,44 @@ function KeyDialog({ mode, item, close }: { mode: Mode; item?: Key; close: () =>
                                     placeholder={mode === 'new' ? 'e.g. work-laptop' : ''}
                                 />
                             </label>
+                            {mode === 'new' && (
+                                <>
+                                    <label>
+                                        Key type
+                                        <select name="algorithm" defaultValue="ed25519">
+                                            <option value="ed25519">Ed25519 (recommended)</option>
+                                            <option value="ecdsa-p384">ECDSA P-384</option>
+                                            <option value="rsa4096">RSA 4096</option>
+                                        </select>
+                                    </label>
+                                    {errors.algorithm && <p role="alert">{errors.algorithm}</p>}
+                                    <label>
+                                        Public comment <small>Optional</small>
+                                        <input
+                                            ref={comment}
+                                            name="comment"
+                                            maxLength={255}
+                                            placeholder="Email or device label"
+                                        />
+                                    </label>
+                                    <div className="comment-help">
+                                        <small>Visible at the end of your public key.</small>
+                                        <button
+                                            type="button"
+                                            className="copy"
+                                            onClick={() => {
+                                                if (comment.current) {
+                                                    comment.current.value = email;
+                                                    comment.current.focus();
+                                                }
+                                            }}
+                                        >
+                                            Use my email
+                                        </button>
+                                    </div>
+                                    {errors.comment && <p role="alert">{errors.comment}</p>}
+                                </>
+                            )}
                             {errors.name && <p role="alert">{errors.name}</p>}
                             <button className={mode === 'delete' ? 'danger' : 'primary'} disabled={processing}>
                                 {mode === 'new' ? 'Generate key' : titles[mode]}
@@ -207,6 +310,10 @@ export default function Vault({ email, keys, selected, backups, connected, ready
                     <Brand />
                     <div className="account">
                         <span>{email}</span>
+                        <Link className="profile-link" href="/profile">
+                            <UserRound />
+                            Edit profile
+                        </Link>
                         <Link href="/logout" method="post" as="button" title="Sign out" aria-label="Sign out">
                             <LogOut />
                         </Link>
@@ -262,7 +369,7 @@ export default function Vault({ email, keys, selected, backups, connected, ready
                     {item ? (
                         <article>
                             <div className="row">
-                                <span className="tag">ED25519</span>
+                                <span className="tag">{algorithm(item)}</span>
                                 <div className="actions">
                                     <button onClick={() => setMode('rename')}>
                                         <Pencil />
@@ -355,6 +462,7 @@ export default function Vault({ email, keys, selected, backups, connected, ready
             </main>
             {mode && (
                 <KeyDialog
+                    email={email}
                     mode={mode}
                     item={item}
                     close={() => {
