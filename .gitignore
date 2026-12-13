@@ -23,3 +23,6 @@
 /storage/framework/air
 /storage/framework/air-queue
 Thumbs.db
+
+# Local configuration check output
+/empty

@@ -1,96 +1,142 @@
 # Keyfolio
 
-Kelola SSH key Ed25519, ECDSA P-384, dan RSA 4096 per akun dengan Laravel for Go, Inertia, React, dan SQLite. Isi nama untuk membuat pasangan baru, salin public key ke server, lalu konfirmasi password untuk mengunduh private key OpenSSH.
+Keyfolio is a self-hosted SSH key manager. Generate a key pair in your browser, copy the public key to a server, and download the private key in OpenSSH format. Keyfolio stores keys in SQLite and can back them up to a private Cloudflare R2 bucket.
 
-## Menjalankan dengan Docker Compose
+[Quick start](#quick-start) · [Using Keyfolio](#using-keyfolio) · [Backups](#cloudflare-r2-backups) · [Recovery](#restore-a-vault) · [Development](#local-development)
 
-Gunakan Docker dengan Compose v2 atau lebih baru. Untuk instalasi baru, salin `.env.example` ke `.env` dan batasi izinnya dengan `chmod 600 .env`. Pertahankan kunci yang sudah ada saat memakai data lama. Jika masih kosong, isi setiap variabel berikut dengan hasil perintah terpisah di terminal privat.
+**Who can access the keys?** Keyfolio generates and decrypts private keys on the application server. Anyone who controls the server and its encryption keys can access the vault. Run it on a host you trust. A download passphrase protects that exported file only.
 
-| Variabel | Perintah untuk membuat nilai |
-| --- | --- |
-| `APP_KEY` | `printf 'base64:%s\n' "$(openssl rand -base64 32)"` |
-| `VAULT_KEYS` | `openssl rand -base64 32` |
-| `RECOVERY_KEYS` | `openssl rand -base64 32` |
+## Quick start
 
-Simpan salinan aman kedua kunci vault dan pemulihan di luar host. Konfigurasi R2 bersifat opsional dan dapat diisi mengikuti bagian backup di bawah.
+You need Docker with Compose v2 or later, OpenSSL, and a POSIX shell. Run the commands from the repository root. You can use Keyfolio without an R2 account.
+
+### 1. Create a local configuration
+
+For a **new installation**, run this block once. It creates a private `.env` from [the example configuration](.env.example), generates three independent secrets, and refuses to overwrite an existing file.
 
 ```sh
-docker compose up -d --build
+(
+  set -euC
+  umask 077
+  app_key=$(openssl rand -base64 32)
+  vault_key=$(openssl rand -base64 32)
+  recovery_key=$(openssl rand -base64 32)
+  {
+    grep -Ev '^(APP_KEY|VAULT_KEYS|RECOVERY_KEYS)=' .env.example
+    printf '\nAPP_KEY=base64:%s\nVAULT_KEYS=%s\nRECOVERY_KEYS=%s\n' \
+      "$app_key" "$vault_key" "$recovery_key"
+  } > .env
+)
+```
+
+**Save the secrets in a password manager outside the host and the backup bucket.** If you already have data, keep the original keys. Generating replacements will not unlock existing data.
+
+### 2. Start the services
+
+```sh
+docker compose up -d --build --wait
 docker compose ps -a
+```
+
+The `migrate` service applies pending migrations and exits with code 0. The web app, queue worker, and scheduler then start. If startup fails, check `docker compose logs migrate app`.
+
+### 3. Create your first account
+
+```sh
 docker compose exec app keyfolio vault:user
 ```
 
-Buka [http://localhost:8080](http://localhost:8080). Buat akun hanya jika diperlukan. Service `migrate` menjalankan migrasi sekali lalu keluar dengan kode 0. Setelah migrasi berhasil, `app`, `worker`, dan `scheduler` memakai image dan volume yang sama. Worker dan scheduler sudah berjalan di Compose.
+Enter your email and a password of 12–72 bytes when prompted. Open [http://localhost:8080](http://localhost:8080) and sign in. There are no default credentials or public registration. Run the command again to add another account.
 
-Volume `storage` berisi SQLite tersendiri di `/app/storage/database.sqlite`. Akun dan key lokal tidak ikut disalin saat build. Untuk memulihkan key dari R2, gunakan identitas backup yang sesuai, lalu jalankan `docker compose exec app keyfolio vault:restore`. Gunakan `docker compose down` untuk menghentikan layanan dan mempertahankan data. Opsi `-v` menghapus volume termasuk SQLite.
+## Using Keyfolio
 
-Port hanya diterbitkan di loopback. Ubah `KEYFOLIO_PORT` untuk mengganti port lokal. Di belakang reverse proxy HTTPS, set `KEYFOLIO_URL` ke URL publik tanpa garis miring akhir. Jalankan kembali `docker compose up -d --build` setelah perubahan konfigurasi atau kode.
+1. Select **New key** and enter a name. Ed25519 is the default. ECDSA P-384 and RSA 4096 are also available.
+2. Optionally add a **Public comment**, such as `laptop` or `alice@example.org`. Anyone who sees the public key can read this label. It does not affect the fingerprint.
+3. Copy the public key to your server or Git hosting provider. Use the SHA-256 fingerprint to confirm which key you installed.
+4. Select **Download private key** and confirm your account password. File protection is enabled by default. Choose a separate passphrase or turn protection off for this download. Keyfolio does not store the file passphrase.
 
-## Menjalankan tanpa Docker
-
-Gunakan Go 1.27 dan Node.js sesuai `engines` di package.json. Untuk instalasi baru, buat konfigurasi lokal sekali saja. Jangan menimpa konfigurasi yang sudah berisi kunci.
+On Linux or macOS, restrict access to the downloaded file before using it. For example, after moving it to `~/.ssh/work`:
 
 ```sh
-umask 077
-test -e .env || cp .env.example .env
-npm ci
-npm run build
+chmod 600 ~/.ssh/work
+ssh -i ~/.ssh/work user@your-server
 ```
 
-Jika `APP_KEY` kosong, jalankan `go run . key:generate`. Isi `VAULT_KEYS` dan `RECOVERY_KEYS` yang masih kosong dengan dua nilai acak berbeda. Jalankan `openssl rand -base64 32` secara terpisah untuk setiap nilai di terminal privat. Simpan salinan aman di pengelola rahasia terpisah dari aplikasi dan bucket.
+Renaming a key preserves the pair. **Deleting a key does not revoke server access.** Remove its public key from each server or service separately. Older backups may still contain the deleted key.
 
-- `VAULT_KEYS` membuka private key di SQLite.
-- `RECOVERY_KEYS` membuka arsip R2 meski database lokal dan kunci lokal hilang.
-- Untuk rotasi, tambahkan nilai baru di awal daftar dipisahkan koma. Nilai pertama dipakai untuk enkripsi baru. Pertahankan nilai lama selama masih ada data yang memerlukannya. Rotasi tidak mengenkripsi ulang data lama secara otomatis.
+Use **Edit profile** to change your display name, login email, or password. Record the **Backup identity** shown there. It stays tied to the original email so older archives remain recoverable after a login change.
+
+## Storage and deployment
+
+Compose publishes the app on `127.0.0.1:8080` and stores SQLite in the named `storage` volume at `/app/storage/database.sqlite`. The native development database is separate and is never copied into the image.
+
+- Stop the stack with `docker compose down`. **Adding `-v` deletes the volume and its database.**
+- Change `KEYFOLIO_PORT` to use another local port. For remote access, use an HTTPS reverse proxy and set `KEYFOLIO_URL` to the public origin, such as `https://keys.example.org`.
+- After changing configuration or updating the source, run `docker compose up -d --build --wait` again. Back up your data before upgrading.
+
+### Encryption keys
+
+| Setting | Purpose |
+| --- | --- |
+| `APP_KEY` | Application encryption, including protected cookies. |
+| `VAULT_KEYS` | Encrypts private keys in SQLite using AES-256-GCM. |
+| `RECOVERY_KEYS` | Encrypts complete per-account archives before upload to R2. |
+
+Keep the two key lists separate. For rotation, prepend a fresh Base64-encoded 32-byte key to the relevant comma-separated list. The first key encrypts new data. Retain older keys until all data that depends on them has been replaced or retired. Rotation does not automatically re-encrypt existing records or archives.
+
+## Cloudflare R2 backups
+
+Create a dedicated private bucket with public access disabled. Create [R2 S3 credentials](https://developers.cloudflare.com/r2/api/tokens/) with **Object Read & Write** access limited to that bucket. Edit the existing entries in `.env` so each setting appears only once.
+
+```dotenv
+AWS_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+AWS_BUCKET=<bucket-name>
+AWS_ACCESS_KEY_ID=<access-key-id>
+AWS_SECRET_ACCESS_KEY=<secret-access-key>
+AWS_DEFAULT_REGION=auto
+AWS_USE_PATH_STYLE_ENDPOINT=true
+```
+
+Use the S3 API endpoint without the bucket name. Recreate the services with `docker compose up -d --wait`, select **Back up now**, and wait for **Verified backup**. The worker reads the uploaded object back and verifies it before reporting success.
+
+The scheduler runs daily at **02:00 UTC** by default. Each job has up to three attempts. Daily cleanup removes recorded successful backups older than 30 days while keeping the latest successful backup for each account. If the database is lost, review older objects manually because the local retention history is lost too.
+
+## Restore a vault
+
+An archive contains one account’s SSH key pairs and metadata. It does not contain login credentials, sessions, or a copy of the SQLite database.
+
+1. Configure access to the same bucket and supply the original `RECOVERY_KEYS`. The destination can use a new `VAULT_KEYS` value. Start the services to apply migrations.
+2. Verify the owner’s identity. If the account is missing, run `docker compose exec app keyfolio vault:user` using the **Backup identity** recorded before the loss.
+3. Run the restore command:
+
+   ```sh
+   docker compose exec app keyfolio vault:restore
+   ```
+
+4. Enter the account’s current login email. Choose the archive path without quotes, review its timestamp and key counts, then confirm.
+5. Compare the restored fingerprints with your records. Check for keys revoked since the backup.
+
+The restore skips identical fingerprints. A name conflict stops the restore without overwriting local keys. Rename the conflicting local key and retry.
+
+## Local development
+
+Keyfolio uses Laravel for Go, Inertia, React, TypeScript, Tailwind CSS, and SQLite. Install Go 1.27 and a Node.js version supported by [package.json](package.json), such as Node.js 24.11 or later in the 24.x series.
+
+Create `.env` using [step 1](#1-create-a-local-configuration) if needed. Then run:
 
 ```sh
+npm ci
+npm run build
 go run . migrate
 go run . vault:user
 go run . serve
 ```
 
-Buka alamat yang ditampilkan server. Akun dibuat lewat CLI dengan email dan password 12–72 byte. Tidak ada akun bawaan atau registrasi publik. Untuk pengembangan dengan hot reload, gunakan `npm run dev` sebagai pengganti server biasa. Perintah ini juga menjalankan queue worker.
+Open [http://localhost:8000](http://localhost:8000). Skip account creation if you already have a local account. For hot reload, use `npm run dev` in place of `go run . serve`. It also starts the queue worker.
 
-Simpan `storage/database.sqlite` pada volume persisten privat. Gunakan HTTPS, `APP_DEBUG=false`, dan izin file terbatas di produksi. Simpan di lokasi privat dan jalankan `chmod 600 <nama-file>`. Hapus public key dari server secara terpisah jika ingin mencabut akses.
+When running natively with backups enabled, run `go run . queue:work` and `go run . schedule:work` in separate terminals. Skip the extra worker when using `npm run dev`. Use `go run . vault:restore` for native recovery.
 
-## SSH key dan profil
-
-- **New key** hanya mewajibkan nama. Pilihan default Ed25519. Pilih ECDSA P-384 atau RSA 4096 bila diperlukan oleh server tujuan. Kolom **Public comment** dapat memuat email atau label satu baris. Komentar terlihat oleh penerima public key dan tidak mengubah fingerprint.
-- **Download private key** selalu meminta password akun. Opsi passphrase file aktif secara default dan bisa dimatikan per unduhan. Server menggunakan passphrase hanya untuk mengenkripsi file OpenSSH yang diminta. Passphrase tidak disimpan dan tidak diperlukan untuk memulihkan vault. File lama tidak berubah ketika mengunduh ulang. Data di SQLite tetap terenkripsi AES-256-GCM.
-- **Edit profile** mengubah nama, email login, dan password akun. Email awal tetap dicadangkan untuk identitas arsip agar backup yang dibuat sebelum perubahan tetap dapat dibuka. Catat **Backup identity** bersama informasi pemulihan. Mengubah email tidak mengubah komentar pada key.
-
-## Backup ke Cloudflare R2
-
-Gunakan bucket khusus yang akses publiknya dinonaktifkan. Buat [kredensial S3 R2](https://developers.cloudflare.com/r2/api/tokens/) dengan izin Object Read & Write terbatas ke bucket itu. Isi variabel backend berikut di .env atau pengelola rahasia.
-
-```dotenv
-FILESYSTEM_DISK=local
-AWS_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
-AWS_BUCKET=<bucket>
-AWS_ACCESS_KEY_ID=<access-key-id>
-AWS_SECRET_ACCESS_KEY=<secret-access-key>
-AWS_DEFAULT_REGION=auto
-AWS_USE_PATH_STYLE_ENDPOINT=true
-QUEUE_CONNECTION=database
-```
-
-Mulai ulang proses setelah mengubah konfigurasi. Jalankan worker dan scheduler sebagai proses terpisah yang tetap aktif. Hindari menjalankan scheduler ganda.
-
-```sh
-go run . queue:work
-go run . schedule:work
-```
-
-Klik **Back up now** lalu tunggu status **Verified backup**. Backup harian berjalan pukul 02.00 UTC dengan konfigurasi bawaan. Periksa jadwal lewat `go run . schedule:list`. Setiap job mencoba hingga tiga kali. Aplikasi membaca ulang dan memverifikasi arsip sebelum mencatat sukses. Pembersihan harian menghapus backup sukses yang tercatat lebih dari 30 hari lalu kecuali yang terakhir per akun. Setelah kehilangan database, tinjau arsip lama secara manual karena riwayat retensi lokal ikut hilang.
-
-## Restore
-
-1. Siapkan SQLite baru, konfigurasi R2, kunci pemulihan yang sesuai, dan kunci lokal aktif. Jalankan migrasi.
-2. Verifikasi identitas pemilik. Jika akun hilang, buat ulang melalui `go run . vault:user` dengan alamat **Backup identity** dari profil. Setelah restore, ganti email login kembali bila perlu. Arsip hanya mencakup SSH key, tanpa akun atau password.
-3. Jalankan `go run . vault:restore`. Masukkan email login saat ini lalu pilih jalur objek dari daftar tanpa tanda kutip. Periksa waktu arsip dan jumlah key sebelum mengonfirmasi. Fingerprint identik dilewati. Bila nama bertabrakan, ubah nama lokal terlebih dahulu.
-4. Cocokkan fingerprint di aplikasi. Periksa apakah ada key yang sudah dicabut atau dihapus sejak backup dibuat.
-
-## Pengujian
+### Tests and checks
 
 ```sh
 go test ./...
@@ -100,6 +146,18 @@ npm run check
 npm run build
 ```
 
-Tes standar menggunakan SQLite sementara, disk palsu, dan endpoint S3 HTTP lokal. Untuk tes langsung, ekspor `TEST_AWS_ENDPOINT`, `TEST_AWS_BUCKET`, `TEST_AWS_ACCESS_KEY_ID`, dan `TEST_AWS_SECRET_ACCESS_KEY` dari pengelola rahasia untuk bucket uji privat terpisah. Jalankan `RUN_R2_RECOVERY_TEST=1 go test ./tests/feature -run '^TestLiveR2Recovery$' -count=1 -v`. Tes membuat pasangan sementara, memulihkannya ke SQLite baru, menguji duplikasi, dan mencoba menghapus objek uji saat selesai.
+The default tests use isolated SQLite databases, fake storage, and a local S3 test server. They do not require Cloudflare credentials.
 
-Lihat [rencana dan status implementasi](docs/plan.md).
+To test live recovery, export `TEST_AWS_ENDPOINT`, `TEST_AWS_BUCKET`, `TEST_AWS_ACCESS_KEY_ID`, and `TEST_AWS_SECRET_ACCESS_KEY` for a **dedicated private test bucket**. The test uploads a disposable encrypted archive, restores it into a fresh database, checks the fingerprint and duplicate handling, and attempts to remove the test object.
+
+```sh
+RUN_R2_RECOVERY_TEST=1 go test ./tests/feature -run '^TestLiveR2Recovery$' -count=1 -v
+```
+
+## Contributing
+
+Include tests for changed behavior and run the checks above before opening a pull request. Use disposable keys and redact sensitive data from examples, screenshots, and logs. Never publish private keys, database files, or real credentials in an issue or commit.
+
+## License
+
+[MIT](LICENSE.md)
