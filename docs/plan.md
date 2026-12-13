@@ -52,5 +52,5 @@ Kirim hanya field yang diperlukan ke Inertia. Jangan masukkan private key, ciphe
 - [x] Public key hasil derivasi dari file unduhan cocok dengan yang ditampilkan. Tes nama duplikat, rename, dan hapus lulus.
 - [x] Tes memastikan SQLite dan objek pada simulator S3 tidak menyimpan private key plaintext. Respons halaman dan log bebas dari materi rahasia.
 - [x] Uji job dengan disk palsu untuk upload gagal, retry, dan verifikasi. Uji arsip rusak, kunci pemulihan salah, dan konflik nama tanpa perubahan parsial.
-- [ ] Simulasikan kehilangan database lokal dengan key uji dan bucket uji privat. Pulihkan dari R2, cocokkan fingerprint, lalu ulangi restore tanpa duplikasi.
+- [x] `TestLiveR2Recovery` berhasil memulihkan key uji dari Cloudflare R2 ke SQLite baru. Fingerprint hasil unduhan cocok, restore kedua tidak membuat duplikat, dan objek uji dihapus.
 - [x] Jalankan `go test ./...`, `go vet ./...`, `npm run types:check`, `npm run check`, dan `npm run build` setelah implementasi penuh.
