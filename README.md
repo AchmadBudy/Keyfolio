@@ -2,7 +2,31 @@
 
 Kelola SSH key Ed25519, ECDSA P-384, dan RSA 4096 per akun dengan Laravel for Go, Inertia, React, dan SQLite. Isi nama untuk membuat pasangan baru, salin public key ke server, lalu konfirmasi password untuk mengunduh private key OpenSSH.
 
-## Menjalankan aplikasi
+## Menjalankan dengan Docker Compose
+
+Gunakan Docker dengan Compose v2 atau lebih baru. Untuk instalasi baru, salin `.env.example` ke `.env` dan batasi izinnya dengan `chmod 600 .env`. Pertahankan kunci yang sudah ada saat memakai data lama. Jika masih kosong, isi setiap variabel berikut dengan hasil perintah terpisah di terminal privat.
+
+| Variabel | Perintah untuk membuat nilai |
+| --- | --- |
+| `APP_KEY` | `printf 'base64:%s\n' "$(openssl rand -base64 32)"` |
+| `VAULT_KEYS` | `openssl rand -base64 32` |
+| `RECOVERY_KEYS` | `openssl rand -base64 32` |
+
+Simpan salinan aman kedua kunci vault dan pemulihan di luar host. Konfigurasi R2 bersifat opsional dan dapat diisi mengikuti bagian backup di bawah.
+
+```sh
+docker compose up -d --build
+docker compose ps -a
+docker compose exec app keyfolio vault:user
+```
+
+Buka [http://localhost:8080](http://localhost:8080). Buat akun hanya jika diperlukan. Service `migrate` menjalankan migrasi sekali lalu keluar dengan kode 0. Setelah migrasi berhasil, `app`, `worker`, dan `scheduler` memakai image dan volume yang sama. Worker dan scheduler sudah berjalan di Compose.
+
+Volume `storage` berisi SQLite tersendiri di `/app/storage/database.sqlite`. Akun dan key lokal tidak ikut disalin saat build. Untuk memulihkan key dari R2, gunakan identitas backup yang sesuai, lalu jalankan `docker compose exec app keyfolio vault:restore`. Gunakan `docker compose down` untuk menghentikan layanan dan mempertahankan data. Opsi `-v` menghapus volume termasuk SQLite.
+
+Port hanya diterbitkan di loopback. Ubah `KEYFOLIO_PORT` untuk mengganti port lokal. Di belakang reverse proxy HTTPS, set `KEYFOLIO_URL` ke URL publik tanpa garis miring akhir. Jalankan kembali `docker compose up -d --build` setelah perubahan konfigurasi atau kode.
+
+## Menjalankan tanpa Docker
 
 Gunakan Go 1.27 dan Node.js sesuai `engines` di package.json. Untuk instalasi baru, buat konfigurasi lokal sekali saja. Jangan menimpa konfigurasi yang sudah berisi kunci.
 
