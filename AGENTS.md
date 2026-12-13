@@ -1,6 +1,16 @@
-# Laravel for Go Application
+# SSH Key Manager
 
 This is a full-stack Laravel for Go application with an Inertia + React + TypeScript + Tailwind frontend.
+
+## Product and security
+
+Read [the implementation plan](docs/plan.md) before changing SSH key management or backups. Unchecked items are planned work. Keep creation to one user input, the key name. Generate Ed25519 pairs on the server and preserve the pair on rename.
+
+- Use SQLite only (`DATABASE_URL=sqlite:storage/database.sqlite`). Keep database files and their sidecars out of Git. Register forward migrations in `database/migrations/migrations.go`.
+- Scope queries to the signed-in owner and authorize every key and backup operation. Test cross-account access and require reauthentication for private key downloads.
+- Encrypt private keys before persistence. Exclude private material and ciphertext from JSON and Inertia props. Only return private key bytes in an authorized, non-cacheable file download.
+- Keep secrets out of logs, errors, fixtures, queue payloads, and source control. Pass IDs to jobs. Keep encryption and recovery keys separate from SQLite and R2.
+- Back up encrypted per-owner archives to a private Cloudflare R2 bucket. Verify uploads and test recovery into fresh SQLite storage. Use fake storage and disposable generated keys in automated tests.
 
 ## Project Layout
 
