@@ -33,8 +33,9 @@ func Options() laravel.Options {
 			m.Web.Append(auth.Session[models.User]{})
 
 			m.Web.Append(inertia.Middleware{
-				Share:     share,
-				ErrorPage: "Error",
+				Share:          share,
+				ErrorPage:      "Error",
+				EncryptHistory: true,
 			})
 		},
 		Views: resources.Views,

@@ -4,11 +4,13 @@ Pengguna cukup memasukkan nama seperti `laptop-kerja`. Aplikasi membuat pasangan
 
 ## Status dan batas MVP
 
+Panduan instalasi, worker, konfigurasi R2, serta uji pemulihan tersedia di [README](../README.md). Uji lokal memakai disk palsu dan server S3 HTTP terisolasi. Pengujian bucket R2 asli memerlukan kredensial bucket uji.
+
 - [x] Gunakan SQLite melalui `DATABASE_URL=sqlite:storage/database.sqlite`. Jalankan `go run . migrate` setelah menyiapkan environment. Simpan direktori database di volume persisten di luar web root.
-- [ ] Siapkan login dan pembatasan akses per pemilik.
-- [ ] Buat, tampilkan, ubah nama, unduh, dan hapus key.
-- [ ] Tambahkan backup manual ke R2 dan pemulihan melalui CLI.
-- [ ] Tambahkan backup harian setelah alur pemulihan teruji.
+- [x] Siapkan login dan pembatasan akses per pemilik.
+- [x] Buat, tampilkan, ubah nama, unduh, dan hapus key.
+- [x] Tambahkan backup manual ke R2 dan pemulihan melalui CLI.
+- [x] Tambahkan backup harian setelah alur pemulihan teruji.
 
 MVP memakai Ed25519 dengan format OpenSSH. Impor key lama, berbagi antar akun, dan pengelolaan akses server berada di luar cakupan awal. Menghapus key lokal tidak mencabut public key yang sudah terpasang di server.
 
@@ -42,13 +44,13 @@ Kirim hanya field yang diperlukan ke Inertia. Jangan masukkan private key, ciphe
 - Gunakan jalur `backups/v1/<uuid>.enc`. Verifikasi objek dengan membaca kembali dan memeriksa autentikasi arsip sebelum menandai sukses. Retry terbatas memakai ID yang sama. Jika gagal, tampilkan status gagal dan pertahankan backup sukses sebelumnya.
 - Simpan salinan kunci pemulihan beserta versinya di tempat aman di luar host dan bucket. Tanpa kunci tersebut arsip tidak bisa dipulihkan. Ikuti [panduan penyimpanan kriptografis OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html).
 - Sediakan CLI untuk daftar objek dan restore meski tabel backup lokal hilang. Operator memilih arsip dan akun tujuan yang sudah diverifikasi. Mode pratinjau memeriksa versi, integritas, pemilik, dan kecocokan setiap pasangan sebelum ada penulisan. Lewati fingerprint identik, batalkan konflik nama, dan jangan menimpa key yang sudah ada.
-- Setelah konfirmasi, enkripsi ulang dengan kunci lokal aktif dan simpan dalam satu transaksi. Uji pemulihan ke SQLite baru sebelum mengaktifkan jadwal harian. Usulan retensi awal 30 hari dengan perlindungan untuk backup sukses terakhir.
+- Setelah konfirmasi, enkripsi ulang dengan kunci lokal aktif dan simpan dalam satu transaksi. Uji pemulihan ke SQLite baru sebelum mengaktifkan jadwal harian. Retensi default 30 hari dengan perlindungan untuk backup sukses terakhir.
 
 ## Kriteria selesai
 
-- [ ] Tes HTTP membuktikan tamu dan akun lain tidak bisa melihat, mengubah, mengunduh, menghapus, atau mencadangkan key milik pengguna lain.
-- [ ] Public key hasil derivasi dari file unduhan cocok dengan yang ditampilkan. Tes nama duplikat, rename, dan hapus lulus.
-- [ ] Tes memastikan SQLite dan objek R2 tidak menyimpan private key plaintext. Respons halaman dan log bebas dari materi rahasia.
-- [ ] Uji job dengan disk palsu untuk upload gagal, retry, dan verifikasi. Uji arsip rusak, kunci pemulihan salah, dan konflik nama tanpa perubahan parsial.
+- [x] Tes HTTP membuktikan tamu dan akun lain tidak bisa melihat, mengubah, mengunduh, menghapus, atau mencadangkan key milik pengguna lain.
+- [x] Public key hasil derivasi dari file unduhan cocok dengan yang ditampilkan. Tes nama duplikat, rename, dan hapus lulus.
+- [x] Tes memastikan SQLite dan objek pada simulator S3 tidak menyimpan private key plaintext. Respons halaman dan log bebas dari materi rahasia.
+- [x] Uji job dengan disk palsu untuk upload gagal, retry, dan verifikasi. Uji arsip rusak, kunci pemulihan salah, dan konflik nama tanpa perubahan parsial.
 - [ ] Simulasikan kehilangan database lokal dengan key uji dan bucket uji privat. Pulihkan dari R2, cocokkan fingerprint, lalu ulangi restore tanpa duplikasi.
-- [ ] Jalankan `go test ./...`, `go vet ./...`, `npm run types:check`, `npm run check`, dan `npm run build` setelah implementasi penuh.
+- [x] Jalankan `go test ./...`, `go vet ./...`, `npm run types:check`, `npm run check`, dan `npm run build` setelah implementasi penuh.

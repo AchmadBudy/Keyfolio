@@ -1,34 +1,75 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Keyfolio
 
-## About Laravel
+Kelola SSH key Ed25519 per akun dengan Laravel for Go, Inertia, React, dan SQLite. Isi nama untuk membuat pasangan baru, salin public key ke server, lalu konfirmasi password untuk mengunduh private key OpenSSH.
 
-Laravel for Go is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## Menjalankan aplikasi
 
-- [Simple, fast routing engine](https://laravel.com/go/docs/routing).
-- Expressive [request validation](https://laravel.com/go/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/go/docs/session) and [cache](https://laravel.com/go/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/go/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/go/docs/migrations).
-- [Robust background job processing](https://laravel.com/go/docs/queues).
-- [Concurrent task management](https://laravel.com/go/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/go/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/go/docs/broadcasting).
-- Modern full-stack frontend integration with [Inertia](https://laravel.com/go/docs/inertia).
+Gunakan Go 1.27 dan Node.js sesuai `engines` di package.json. Untuk instalasi baru, buat konfigurasi lokal sekali saja. Jangan menimpa konfigurasi yang sudah berisi kunci.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+```sh
+umask 077
+test -e .env || cp .env.example .env
+npm ci
+npm run build
+```
 
-## Learning Laravel
+Jika `APP_KEY` kosong, jalankan `go run . key:generate`. Isi `VAULT_KEYS` dan `RECOVERY_KEYS` yang masih kosong dengan dua nilai acak berbeda. Jalankan `openssl rand -base64 32` secara terpisah untuk setiap nilai di terminal privat. Simpan salinan aman di pengelola rahasia terpisah dari aplikasi dan bucket.
 
-Laravel for Go has extensive and thorough [documentation](https://laravel.com/go/docs), making it a breeze to get started with the framework. If you're new to Laravel for Go, start with the [installation guide](https://laravel.com/go/docs/installation).
+- `VAULT_KEYS` membuka private key di SQLite.
+- `RECOVERY_KEYS` membuka arsip R2 meski database lokal dan kunci lokal hilang.
+- Untuk rotasi, tambahkan nilai baru di awal daftar dipisahkan koma. Nilai pertama dipakai untuk enkripsi baru. Pertahankan nilai lama selama masih ada data yang memerlukannya. Rotasi tidak mengenkripsi ulang data lama secara otomatis.
 
-## Code of Conduct
+```sh
+go run . migrate
+go run . vault:user
+go run . serve
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Buka alamat yang ditampilkan server. Akun dibuat lewat CLI dengan email dan password 12–72 byte. Tidak ada akun bawaan atau registrasi publik. Untuk pengembangan dengan hot reload, gunakan `npm run dev` sebagai pengganti server biasa. Perintah ini juga menjalankan queue worker.
 
-## Security Vulnerabilities
+Simpan `storage/database.sqlite` pada volume persisten privat. Gunakan HTTPS, `APP_DEBUG=false`, dan izin file terbatas di produksi. File private key hasil unduhan tidak memakai passphrase. Simpan di lokasi privat dan jalankan `chmod 600 <nama-file>`. Hapus public key dari server secara terpisah jika ingin mencabut akses.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Backup ke Cloudflare R2
 
-## License
+Gunakan bucket khusus yang akses publiknya dinonaktifkan. Buat [kredensial S3 R2](https://developers.cloudflare.com/r2/api/tokens/) dengan izin Object Read & Write terbatas ke bucket itu. Isi variabel backend berikut di .env atau pengelola rahasia.
 
-Laravel for Go is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```dotenv
+FILESYSTEM_DISK=local
+AWS_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+AWS_BUCKET=<bucket>
+AWS_ACCESS_KEY_ID=<access-key-id>
+AWS_SECRET_ACCESS_KEY=<secret-access-key>
+AWS_DEFAULT_REGION=auto
+AWS_USE_PATH_STYLE_ENDPOINT=true
+QUEUE_CONNECTION=database
+```
+
+Mulai ulang proses setelah mengubah konfigurasi. Jalankan worker dan scheduler sebagai proses terpisah yang tetap aktif. Hindari menjalankan scheduler ganda.
+
+```sh
+go run . queue:work
+go run . schedule:work
+```
+
+Klik **Back up now** lalu tunggu status **Verified backup**. Backup harian berjalan pukul 02.00 UTC dengan konfigurasi bawaan. Periksa jadwal lewat `go run . schedule:list`. Setiap job mencoba hingga tiga kali. Aplikasi membaca ulang dan memverifikasi arsip sebelum mencatat sukses. Pembersihan harian menghapus backup sukses yang tercatat lebih dari 30 hari lalu kecuali yang terakhir per akun. Setelah kehilangan database, tinjau arsip lama secara manual karena riwayat retensi lokal ikut hilang.
+
+## Restore
+
+1. Siapkan SQLite baru, konfigurasi R2, kunci pemulihan yang sesuai, dan kunci lokal aktif. Jalankan migrasi.
+2. Verifikasi identitas pemilik. Jika akun hilang, buat ulang melalui `go run . vault:user` dengan email yang sama. Arsip hanya mencakup SSH key, tanpa akun atau password.
+3. Jalankan `go run . vault:restore`. Masukkan email lalu pilih jalur objek dari daftar tanpa tanda kutip. Periksa waktu arsip dan jumlah key sebelum mengonfirmasi. Fingerprint identik dilewati. Bila nama bertabrakan, ubah nama lokal terlebih dahulu.
+4. Cocokkan fingerprint di aplikasi. Periksa apakah ada key yang sudah dicabut atau dihapus sejak backup dibuat.
+
+## Pengujian
+
+```sh
+go test ./...
+go vet ./...
+npm run types:check
+npm run check
+npm run build
+```
+
+Tes standar menggunakan SQLite sementara, disk palsu, dan endpoint S3 HTTP lokal. Untuk tes langsung, ekspor `TEST_AWS_ENDPOINT`, `TEST_AWS_BUCKET`, `TEST_AWS_ACCESS_KEY_ID`, dan `TEST_AWS_SECRET_ACCESS_KEY` dari pengelola rahasia untuk bucket uji privat terpisah. Jalankan `RUN_R2_RECOVERY_TEST=1 go test ./tests/feature -run '^TestLiveR2Recovery$' -count=1 -v`. Tes membuat pasangan sementara, memulihkannya ke SQLite baru, menguji duplikasi, dan mencoba menghapus objek uji saat selesai.
+
+Lihat [rencana dan status implementasi](docs/plan.md).
