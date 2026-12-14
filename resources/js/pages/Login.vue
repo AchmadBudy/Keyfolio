@@ -8,7 +8,7 @@ const dark = useTheme();
 
 <template>
     <Head title="Sign in · Keyfolio" />
-    <main class="kf-scope" :style="{ colorScheme: dark === undefined ? 'light dark' : dark ? 'dark' : 'light' }">
+    <main class="kf-scope" :class="{ 'kf-dark': dark }">
         <div class="kf-login">
             <section class="kf-loginleft">
                 <div class="kf-glow kf-glow-a" aria-hidden="true" />

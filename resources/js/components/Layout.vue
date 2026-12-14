@@ -11,7 +11,7 @@ const dark = useTheme();
 </script>
 
 <template>
-    <div class="kf-scope" :style="{ colorScheme: dark === undefined ? 'light dark' : dark ? 'dark' : 'light' }">
+    <div class="kf-scope" :class="{ 'kf-dark': dark }">
         <div class="kf-shell">
             <aside class="kf-sidebar">
                 <div class="kf-brandhead">

@@ -28,22 +28,39 @@
     font-weight: 400;
 }
 .kf-scope {
-    --kf-border: light-dark(#dce5e1, #ffffff1a);
-    --kf-surface: light-dark(#fff, #111815);
-    --kf-inset: light-dark(#f2f6f4, #080d0b);
-    --kf-hover: light-dark(#eaf1ed, #ffffff12);
-    --kf-text: light-dark(#162c25, #f4f7f5);
-    --kf-muted: light-dark(#475f56, #b1c2b9);
-    --kf-faint: light-dark(#576d63, #93a69c);
-    --kf-accent: light-dark(#006647, #6ee7b7);
-    --kf-danger: light-dark(#ac2633, #fca5a5);
-    --kf-warning: light-dark(#814900, #fde68a);
+    color-scheme: light;
+    --kf-border: #dce5e1;
+    --kf-surface: #fff;
+    --kf-inset: #f2f6f4;
+    --kf-hover: #eaf1ed;
+    --kf-text: #162c25;
+    --kf-muted: #475f56;
+    --kf-faint: #576d63;
+    --kf-accent: #006647;
+    --kf-danger: #ac2633;
+    --kf-warning: #814900;
+    --kf-page: #f5f8f6;
+    --kf-poster: #edf6f1;
     min-height: 100vh;
     color: var(--kf-text);
     background:
         radial-gradient(900px 520px at 88% -10%, rgba(52, 211, 153, 0.13), transparent 60%),
-        radial-gradient(720px 520px at -12% 112%, rgba(52, 211, 153, 0.07), transparent 55%),
-        light-dark(#f5f8f6, #080b0a);
+        radial-gradient(720px 520px at -12% 112%, rgba(52, 211, 153, 0.07), transparent 55%), var(--kf-page);
+}
+.kf-scope.kf-dark {
+    color-scheme: dark;
+    --kf-border: #ffffff1a;
+    --kf-surface: #111815;
+    --kf-inset: #080d0b;
+    --kf-hover: #ffffff12;
+    --kf-text: #f4f7f5;
+    --kf-muted: #b1c2b9;
+    --kf-faint: #93a69c;
+    --kf-accent: #6ee7b7;
+    --kf-danger: #fca5a5;
+    --kf-warning: #fde68a;
+    --kf-page: #080b0a;
+    --kf-poster: #070a09;
 }
 
 .kf-scope button {
@@ -905,8 +922,7 @@
     padding: 48px 56px;
     overflow: hidden;
     border-right: 1px solid var(--kf-border);
-    background:
-        radial-gradient(700px 520px at 20% 0%, rgba(52, 211, 153, 0.16), transparent 60%), light-dark(#edf6f1, #070a09);
+    background: radial-gradient(700px 520px at 20% 0%, rgba(52, 211, 153, 0.16), transparent 60%), var(--kf-poster);
 }
 .kf-glow {
     position: absolute;
