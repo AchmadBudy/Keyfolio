@@ -125,7 +125,7 @@ The restore skips identical fingerprints. A name conflict stops the restore with
 
 ## Local development
 
-Keyfolio uses Laravel for Go, Inertia, React, TypeScript, Tailwind CSS, and SQLite. Install Go 1.27 and a Node.js version supported by [package.json](package.json), such as Node.js 24.11 or later in the 24.x series.
+Keyfolio uses Laravel for Go, Inertia, Vue 3, TypeScript, Tailwind CSS, and SQLite. Install Go 1.27 and a Node.js version supported by [package.json](package.json), such as Node.js 24.11 or later in the 24.x series.
 
 Create `.env` using [step 1](#1-create-a-local-configuration) if needed. Then run:
 
