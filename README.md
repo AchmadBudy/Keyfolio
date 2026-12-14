@@ -43,10 +43,15 @@ The `migrate` service applies pending migrations and exits with code 0. The web 
 ### 3. Create your first account
 
 ```sh
-docker compose exec app keyfolio vault:user
+docker compose exec -u keyfolio app keyfolio vault:user
 ```
 
 Enter your email and a password of 12–72 bytes when prompted. Open [http://localhost:8080](http://localhost:8080) and sign in. There are no default credentials or public registration. Run the command again to add another account.
+
+> [!NOTE]
+> **Using Dockhand?** Open a terminal in the `app` container as `keyfolio` (UID 1000), then run `keyfolio vault:user`. Check the current user with `whoami`. If the terminal opens as `root` and you cannot change users, run the Docker Compose command above from the host in the project directory.
+>
+> Compose drops all Linux capabilities. A root shell can therefore get `unable to open database file (14)` when accessing `/app/storage`, which is owned by `keyfolio` with permissions `0700`. Keep those permissions and run admin commands as `keyfolio`.
 
 ## Using Keyfolio
 
@@ -106,7 +111,7 @@ The scheduler runs daily at **02:00 UTC** by default. Each job has up to three a
 An archive contains one account’s SSH key pairs and metadata. It does not contain login credentials, sessions, or a copy of the SQLite database.
 
 1. Configure access to the same bucket and supply the original `RECOVERY_KEYS`. The destination can use a new `VAULT_KEYS` value. Start the services to apply migrations.
-2. Verify the owner’s identity. If the account is missing, run `docker compose exec app keyfolio vault:user` using the **Backup identity** recorded before the loss.
+2. Verify the owner’s identity. If the account is missing, run `docker compose exec -u keyfolio app keyfolio vault:user` using the **Backup identity** recorded before the loss.
 3. Run the restore command:
 
    ```sh
