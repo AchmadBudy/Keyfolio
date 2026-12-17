@@ -64,6 +64,10 @@ async function download() {
             }),
             cache: 'no-store',
         });
+        if (res.status === 401 || res.headers.get('X-CSRF-Error') === 'token-mismatch') {
+            window.location.replace('/login');
+            return;
+        }
         if (!res.ok || !res.headers.get('content-disposition')?.startsWith('attachment')) {
             message.value =
                 res.status === 422
